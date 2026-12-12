@@ -1,0 +1,25 @@
+# --- Instaladores e Ambientes ---
+Miniconda3-latest-Linux-x86_64.sh
+.venv/
+env/
+
+# --- Datasets e Dados ---
+data/
+data_objs.csv
+
+# --- Pesos de Modelos (YOLO) ---
+*.pt
+*.pth
+
+# --- Resultados de Treino ---
+runs/
+
+# --- Arquivos do Python e Sistema ---
+__pycache__/
+*.pyc
+.DS_Store
+
+# --- Segredos e Checkpoints Jupyter ---
+.env
+.ipynb_checkpoints/
+**/.ipynb_checkpoints/
