@@ -142,10 +142,5 @@ Caso deseje reproduzir o experimento de mineração de falsos positivos como ter
 
 ---
 
-## Créditos e Financiamento
-
-- **Bolsista:** Nattan Ferreira da Silva
-- **Orientadora:** Profa. Dra. Nina Sumiko Tomita Hirata (IME-USP)
-- **Financiamento:** Fundação de Amparo à Pesquisa do Estado de São Paulo (FAPESP) — Processo `2026/00015-8`
 - **Dados Astronômicos:** [DESI Legacy Imaging Surveys (DR10)](https://www.legacysurvey.org/dr10/)
 - **Licença:** Este projeto é distribuído sob a licença [GPL-3.0](LICENSE).
