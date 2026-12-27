@@ -1,6 +1,6 @@
 # Reconhecimento de Objetos em Imagens Astronômicas usando YOLO (IC_YOLO)
 
-Este repositório reúne o código-fonte, notebooks, scripts de pré-processamento, rotinas de treinamento e arquivos de configuração desenvolvidos no projeto de Iniciação Científica **Reconhecimento de objetos em imagens astronômicas usando YOLO** (Processo FAPESP `2026/00015-8`), realizado no Instituto de Matemática e Estatística da Universidade de São Paulo (IME-USP), no âmbito do grupo de pesquisa **AstroYOLO**.
+Este repositório reúne o código-fonte, notebooks, scripts de pré-processamento, rotinas de treinamento e arquivos de configuração desenvolvidos no projeto de Iniciação Científica **Reconhecimento de objetos em imagens astronômicas usando YOLO**, realizado no Instituto de Matemática e Estatística da Universidade de São Paulo (IME-USP).
 
 O projeto investiga a detecção e classificação morfológica automatizada de galáxias — com foco nas classes **REX** (*Round Exponential*) e **DEV** (*de Vaucouleurs*), além de um experimento complementar de separação **PSF vs. NÃO-PSF** — em imagens FITS multiespectrais de 4 bandas (`g`, `r`, `i`, `z`) do **DESI Legacy Imaging Surveys (DR10 South)**, utilizando modelos da família **YOLO** (YOLOv8, YOLO11 e YOLO26-OBB).
 
