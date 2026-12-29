@@ -75,6 +75,7 @@ for txt_pred in arquivos_pred:
     # 3. INJEÇÃO DOS DADOS NO DATASET ORIGINAL
     # ==========================================
     if falsos_positivos_nesta_imagem:
+        os.makedirs(os.path.dirname(txt_gabarito), exist_ok=True)
         # Abre o txt original no modo 'a' (append) para não apagar as galáxias reais
         with open(txt_gabarito, 'a') as f:
             for fp in falsos_positivos_nesta_imagem:

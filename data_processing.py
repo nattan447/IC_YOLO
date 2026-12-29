@@ -1,15 +1,6 @@
 #!/usr/bin/env python
 # coding: utf-8
 
-# # Instalando as dependências necessárias                                           
-
-# In[1]:
-
-
-get_ipython().run_line_magic('pip', 'install astropy matplotlib numpy')
-get_ipython().run_line_magic('pip', 'install opencv-python')
-
-
 # # Importando as bibliotecas usadas
 
 # In[2]:
@@ -124,6 +115,7 @@ def save_stamp_png(stamp,outdir,field,idObject):
         idObject: id do objeto central do stamp
         type: tipo do objeto
     """
+    os.makedirs(outdir, exist_ok=True)
     plt.imsave(
         os.path.join(outdir, f"legacy_dr10_{field}_{idObject}.png"),
         stamp, cmap='gray'
@@ -140,7 +132,9 @@ def write_file_bounding_boxes(field,outdir,idObject,bounding_boxes,w,h):
         w,h: lagruta e altura do recorte, respectivamente
     
     """
-    with open(f"{outdir}/legacy_dr10_{field}_{idObject}.txt","w") as f:
+    os.makedirs(outdir, exist_ok=True)
+    filepath = os.path.join(outdir, f"legacy_dr10_{field}_{idObject}.txt")
+    with open(filepath, "w") as f:
         for box in bounding_boxes:
             class_id,height,width,x_center,y_center = box
             x_center /= w
@@ -514,99 +508,66 @@ def field_to_rgb(brickname,prefix):
 # In[7]:
 
 
-def gera_stamps(img, size_cut, overlap, cat, field, goal, mode):
+def gera_stamps(img, size_cut, overlap, cat, field, goal, mode, box_format="obb"):
     y0 = 0
     i = 0
     y1 = size_cut
     height_img, width_img = img.shape[:2]
-    channels = 4 # quantidade de canais
-    # O tamanho final que o YOLO espera
-    YOLO_SIZE = 640 
-    # Calcula o deslocamento necessário para centralizar o recorte menor dentro do bloco de 640
-    pad_offset = (YOLO_SIZE - size_cut) // 2 
+    channels = img.shape[2] if len(img.shape) > 2 else 1
+    YOLO_SIZE = 640
+    pad_offset = (YOLO_SIZE - size_cut) // 2
 
-    while(y1 <= width_img):
+    img_outdir = f"data/processed/stamps/images/{goal}"
+    lbl_outdir = f"data/processed/stamps/labels/{goal}"
+    os.makedirs(img_outdir, exist_ok=True)
+    os.makedirs(lbl_outdir, exist_ok=True)
+
+    def _salvar_recorte_e_rotulos(stamp, x0_cur, x1_cur, y0_cur, y1_cur, idx):
+        stamp_padded = np.zeros((YOLO_SIZE, YOLO_SIZE, channels), dtype=img.dtype)
+        stamp_padded[pad_offset:pad_offset + size_cut, pad_offset:pad_offset + size_cut] = stamp
+
+        if mode == "png":
+            save_stamp_png(stamp_padded, img_outdir, field, idx)
+        else:
+            save_stamp_tiff(stamp_padded, img_outdir, field, idx)
+
+        if box_format == "hbb":
+            bounding_boxes = build_bounding_boxes_stamp(cat, x0_cur, x1_cur, y0_cur, y1_cur)
+            bounding_boxes_padded = [
+                [cid, h_box, w_box, cx + pad_offset, cy + pad_offset]
+                for cid, h_box, w_box, cx, cy in bounding_boxes
+            ]
+            write_file_bounding_boxes(field, lbl_outdir, idx, bounding_boxes_padded, YOLO_SIZE, YOLO_SIZE)
+        else:
+            obb_boxes = build_obb_boxes_stamp(cat, x0_cur, x1_cur, y0_cur, y1_cur)
+            write_file_obb_labels(field, lbl_outdir, idx, obb_boxes, YOLO_SIZE, YOLO_SIZE, pad_offset)
+
+    while y1 <= height_img:
         x0 = 0
-        x1 = size_cut        
-        while(x1 <= height_img):
+        x1 = size_cut
+        while x1 <= width_img:
             if (x1 + (size_cut - overlap) > width_img) and (x0 < width_img - size_cut):
-                x0 = width_img - size_cut 
-                x1 = width_img            
-                stamp = img[y0:y1, x0:x1] 
-                
-                # --- APLICANDO O PADDING NO STAMP DA BORDA ---
-                stamp_padded = np.zeros((YOLO_SIZE, YOLO_SIZE,channels), dtype=img.dtype)
-                stamp_padded[pad_offset:pad_offset+size_cut, pad_offset:pad_offset+size_cut] = stamp
-                
-                if (mode == "png"):
-                    save_stamp_png(stamp_padded, f"data/processed/stamps/images/{goal}/", field, i) 
-                else: 
-                    save_stamp_tiff(stamp_padded, f"data/processed/stamps/images/{goal}/", field, i) 
-                
-                # Buscamos as coordenadas locais baseadas no corte menor (size_cut)
-                # bounding_boxes = build_bounding_boxes_stamp(cat, x0, x1, y0, y1)
-                
-                bounding_boxes = build_obb_boxes_stamp(cat, x0, x1, y0, y1) #bounding boxes orientadas
-                # RECALCULANDO PARA O PADDING: adicionamos o deslocamento nas caixas
-                # para que o YOLO saiba que o objeto foi empurrado para o centro do bloco 640
-                bounding_boxes_padded = []
-                for bbox in bounding_boxes:
-                    class_id,h,w, cx, cy = bbox
-                    cx_new = (cx + pad_offset) 
-                    cy_new = (cy + pad_offset) 
-      
-                    bounding_boxes_padded.append([class_id,h,w, cx_new, cy_new])
-
-                # write_file_bounding_boxes(field, f"data/processed/stamps/labels/{goal}", i, bounding_boxes_padded, YOLO_SIZE, YOLO_SIZE)
-                # Escreve os rótulos OBB (passando o pad_offset do recorte 640x640)
-                write_file_obb_labels(
-                    field, 
-                    f"data/processed/stamps/labels/{goal}", 
-                    i, 
-                    bounding_boxes, 
-                    YOLO_SIZE, 
-                    YOLO_SIZE, 
-                    pad_offset
-                )
-                
+                x0 = width_img - size_cut
+                x1 = width_img
+                stamp = img[y0:y1, x0:x1]
+                _salvar_recorte_e_rotulos(stamp, x0, x1, y0, y1, i)
                 i += 1
-                break 
+                break
 
             stamp = img[y0:y1, x0:x1]
-            
-            # --- APLICANDO O PADDING NO STAMP NORMAL ---
-            stamp_padded = np.zeros((YOLO_SIZE, YOLO_SIZE,channels), dtype=img.dtype)
-            stamp_padded[pad_offset:pad_offset+size_cut, pad_offset:pad_offset+size_cut] = stamp
-            
-            if (mode == "png"):
-                save_stamp_png(stamp_padded, f"data/processed/stamps/images/{goal}/", field, i) 
-            else: 
-                save_stamp_tiff(stamp_padded, f"data/processed/stamps/images/{goal}/", field, i) 
-            
-            bounding_boxes = build_bounding_boxes_stamp(cat, x0, x1, y0, y1) 
-            
-            # RECALCULANDO PARA O PADDING
-            bounding_boxes_padded = []
-            for bbox in bounding_boxes:
-                class_id,h,w, cx, cy = bbox
-                cx_new = (cx + pad_offset) 
-                cy_new = (cy + pad_offset) 
-  
-                bounding_boxes_padded.append([class_id,h,w, cx_new, cy_new])
+            _salvar_recorte_e_rotulos(stamp, x0, x1, y0, y1, i)
 
-            write_file_bounding_boxes(field, f"data/processed/stamps/labels/{goal}", i, bounding_boxes_padded, YOLO_SIZE, YOLO_SIZE)
-            
             x0 = x1 - overlap
             x1 = x0 + size_cut
             i += 1
-            
-        if (y1 + (size_cut - overlap) > height_img) and (y0 < height_img - size_cut): 
+
+        if (y1 + (size_cut - overlap) > height_img) and (y0 < height_img - size_cut):
             y0 = height_img - size_cut
             y1 = height_img
             continue
         y0 = y1 - overlap
         y1 = y0 + size_cut
-    return i    
+    return i
 
 
 # # BOUNDING BOX PROCESSING
@@ -699,7 +660,7 @@ def build_bounding_boxes_stamp(cat,x0,x1,y0,y1):
                 mag_r = 22.5 - 2.5 * np.log10(flux_r) if flux_r > 0 else 99.0
                 flux_ivar_r = cat['flux_ivar_r'][j]
                 snr = flux_r*np.sqrt(flux_ivar_r)
-                type = cat['type'][j]
+                obj_type = cat['type_clean'][j] if 'type_clean' in cat.colnames else cat['type'][j]
                 xmin,ymin, xmax,ymax = gera_bounding_box(x,y,shape_r,shape_e1,shape_e2,x0,y0,mag_r) # cordenadas da bounding box
 
                 # CLIPPING,Garante bounding box dentro do stamp
@@ -708,7 +669,7 @@ def build_bounding_boxes_stamp(cat,x0,x1,y0,y1):
                 xmax_c = min(xmax, stamp_w)
                 ymax_c = min(ymax, stamp_h)
                 
-                class_id = define_class(type)
+                class_id = define_class(obj_type)
                 y_center = (ymax_c+ymin_c)/2
                 x_center = (xmax_c+xmin_c)/2
                 width = xmax_c-xmin_c
@@ -724,33 +685,54 @@ def build_bounding_boxes_stamp(cat,x0,x1,y0,y1):
     return bounding_boxes
 
 
-def gera_obb_corners(bx, by, shape_r, shape_e1, shape_e2, x0, y0, mag, pixscale=0.262):
-    """Calcula os 4 cantos (x1, y1, x2, y2, x3, y3, x4, y4) de galáxias REX/DEV no stamp."""
+def gera_obb_corners(
+    bx, by, shape_r, shape_e1, shape_e2, x0, y0, mag, pixscale=0.262
+):
+    """Calcula os 4 cantos OBB (x1, y1, x2, y2, x3, y3, x4, y4) no stamp:
+
+    - mag < 19: Retângulo rotacionado alinhado a theta.
+    - mag >= 19: Quadrado rotacionado alinhado a theta.
+    """
     bx_s = bx - x0
     by_s = by - y0
 
-    # Coeficiente de elipticidade e ângulo de rotação theta
     e = np.sqrt(shape_e1**2 + shape_e2**2)
     theta = 0.5 * np.arctan2(shape_e2, shape_e1)
 
-    # Definição dos semieixos a e b baseados na sua escala original
-    base_scale = (shape_r / pixscale) if shape_r > 0 else 10.0
-    scale_factor = 2.0 if mag < 14.0 else (1.4 if mag < 16.0 else 1.0)
-    
-    a = (1 + e) * 10
-    b = (1 - e) * 10
+    a = (1 - e) * 10
+    b = (1 + e) * 10
 
-    # Cantos centrados na origem sem rotação (Top-Left, Top-Right, Bottom-Right, Bottom-Left)
-    unrot_corners = [(-a, -b), (a, -b), (a, b), (-a, b)]
+    if mag < 19:
+        unrot_corners = [(-a, -b), (a, -b), (a, b), (-a, b)]
+    else:
+        t = np.linspace(0, 2 * np.pi, 200)
+        x = a * np.cos(t)
+        y = b * np.sin(t)
 
-    # Aplicação da matriz de rotação e translação para o stamp
+        cos_t_ell, sin_t_ell = np.cos(theta), np.sin(theta)
+        x_rot = x * cos_t_ell - y * sin_t_ell
+        y_rot = x * sin_t_ell + y * cos_t_ell
+
+        diff_x = x_rot.max() - x_rot.min()
+        diff_y = y_rot.max() - y_rot.min()
+
+        tamanho = max(diff_x, diff_y)
+        half = tamanho / 2.0
+
+        unrot_corners = [
+            (-half, -half),
+            (half, -half),
+            (half, half),
+            (-half, half),
+        ]
+
     cos_t, sin_t = np.cos(theta), np.sin(theta)
     rotated_corners = []
-    
+
     for cx, cy in unrot_corners:
-        x_rot = cx * cos_t - cy * sin_t + bx_s
-        y_rot = cx * sin_t + cy * cos_t + by_s
-        rotated_corners.append((x_rot, y_rot))
+        x_final = cx * cos_t - cy * sin_t + bx_s
+        y_final = cx * sin_t + cy * cos_t + by_s
+        rotated_corners.append((x_final, y_final))
 
     return rotated_corners
 
@@ -784,8 +766,23 @@ def build_obb_boxes_stamp(cat, x0, x1, y0, y1):
 
 
 warnings.simplefilter("ignore", UnitsWarning)
-qtd_img_train = qtd_img_val = qtd_psf_train = qtd_non_psf_train = qtd_psf_val = qtd_non_psf_val =  0
+qtd_img_train = qtd_img_val = qtd_rex_train = qtd_dev_train = qtd_rex_val = qtd_dev_val = 0
 base_path = Path("./data/raw/images/dr10/south/")
+
+# Garante a criação prévia da estrutura de diretórios de saída (images e labels / train e validation)
+for stamp_dir in [
+    Path("./data/processed/stamps/images/train"),
+    Path("./data/processed/stamps/images/validation"),
+    Path("./data/processed/stamps/labels/train"),
+    Path("./data/processed/stamps/labels/validation"),
+]:
+    stamp_dir.mkdir(parents=True, exist_ok=True)
+
+if not base_path.exists():
+    raise FileNotFoundError(
+        f"Diretório de dados brutos não encontrado em '{base_path}'. "
+        "Execute get_data_datalab.ipynb antes de rodar o pré-processamento."
+    )
 
 validation = [
     "0042m432",
@@ -818,6 +815,8 @@ for prefix_dir in base_path.iterdir():
 
                 # 1. Carrega a imagem multispectral completa (3600x3600x4)
                 img = img_generator_multispectral(brick_name, prefix)
+                cat = None
+                balanced_cat = None
 
                 for file in brick_dir.glob("*"):
                     if "tractor" in file.name:
@@ -828,11 +827,10 @@ for prefix_dir in base_path.iterdir():
 
                         ## padronizando o formato dos tipos
                         full_cat["type_clean"] = [
-                                t.decode("utf-8").strip() if isinstance(t, bytes) else str(t).strip()
-                                for t in full_cat["type"]
-                            ]
+                            t.decode("utf-8").strip() if isinstance(t, bytes) else str(t).strip()
+                            for t in full_cat["type"]
+                        ]
                         # 3. MASCARAMENTO: Aplica a máscara de mediana sobre os objetos indesejados
-                        # Recomenda-se aplicar especialmente na validação (ou em todo o dataset)
                         img = mask_non_target_objects(
                             img,
                             full_cat,
@@ -854,6 +852,10 @@ for prefix_dir in base_path.iterdir():
                         cat = cat[mask3]
 
                         balanced_cat = balance_classes_cat(cat)
+
+                if cat is None or balanced_cat is None:
+                    print(f"Aviso: catálogo Tractor não encontrado para {brick_name}. Pulando...\n")
+                    continue
 
                 # 5. Gera os stamps já recortando da imagem mascarada
                 if brick_name not in validation:
@@ -883,7 +885,7 @@ print("Quantidade de imagens geradas para treinamento: " + str(qtd_img_train))
 print("Quantidade total de REX para treinamento: " + str(qtd_rex_train))
 print("Quantidade total de DEV para treinamento: " + str(qtd_dev_train))
 print("---------------------------------------------------------")
-print("Quantidade de imagens geradas para validação"+ str(qtd_img_val))
+print("Quantidade de imagens geradas para validação: " + str(qtd_img_val))
 print("Quantidade total de REX para validação: " + str(qtd_rex_val))
 print("Quantidade total de DEV para validação: " + str(qtd_dev_val))
 

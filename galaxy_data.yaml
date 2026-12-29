@@ -1,13 +1,15 @@
 # Caminho base (root) do dataset
-path: ./data/processed/stamps 
+path: ./data/processed/stamps
 
 # Caminhos relativos ao 'path' acima
 train: images/train
 val: images/validation
+
 # Configuração Multiespectral
 channels: 4
+
 # Classes
 names:
   0: REX
   1: DEV
-  2: N
+  # 2: N  # Descomente apenas ao executar o experimento de Hard Negative Mining (minarete_noise.py)
