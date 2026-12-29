@@ -57,7 +57,7 @@ Recomenda-se o uso de uma GPU NVIDIA com suporte a **CUDA** e **Miniconda/Anacon
 
 3. **Instale/verifique dependências adicionais usadas no treinamento OBB e HNM (caso necessário):**
    ```bash
-   pip install ultralytics shapely opencv-python astropy pandas
+   pip install ultralytics shapely opencv-python astropy pandas tifffile imagecodecs
    ```
 
 ---

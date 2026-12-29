@@ -116,10 +116,11 @@ def save_stamp_png(stamp,outdir,field,idObject):
         type: tipo do objeto
     """
     os.makedirs(outdir, exist_ok=True)
-    plt.imsave(
-        os.path.join(outdir, f"legacy_dr10_{field}_{idObject}.png"),
-        stamp, cmap='gray'
-    )
+    filepath = os.path.join(outdir, f"legacy_dr10_{field}_{idObject}.png")
+    if stamp.ndim == 3 and stamp.shape[2] >= 3:
+        plt.imsave(filepath, stamp[:, :, :3])
+    else:
+        plt.imsave(filepath, stamp.squeeze(), cmap='gray')
 
 def write_file_bounding_boxes(field,outdir,idObject,bounding_boxes,w,h):
     """
@@ -162,6 +163,8 @@ def write_file_obb_labels(field, outdir, idObject, obb_boxes, w, h, pad_offset):
             f.write(f"{class_id} {pts_str}\n")
 
 def balance_classes_cat(cat_original, prop=3):
+    if len(cat_original) == 0:
+        return cat_original
     # 1. FILTRAGEM DE COLUNAS: Identifica apenas as colunas simples (1D)
     # Isso remove as colunas problemáticas como apflux, lc_flux, etc.
     colunas_simples = [name for name in cat_original.colnames if len(cat_original[name].shape) <= 1]
@@ -177,8 +180,8 @@ def balance_classes_cat(cat_original, prop=3):
     # 4. Descobrir quantas REX podemos ter
     qtd_dev = len(df_dev)
     qtd_rex_maxima = int(qtd_dev * prop)
-    # 5. Se houver mais REX do que o limite, fazemos o undersampling aleatório
-    if len(df_rex) > qtd_rex_maxima:
+    # 5. Se houver mais REX do que o limite (e existir ao menos 1 DEV), fazemos o undersampling aleatório
+    if qtd_dev > 0 and len(df_rex) > qtd_rex_maxima:
         df_rex_filtrado = df_rex.sample(n=qtd_rex_maxima, random_state=42)
     else:
         df_rex_filtrado = df_rex
@@ -805,12 +808,20 @@ validation = [
 ]
 
 for prefix_dir in base_path.iterdir():
-    if prefix_dir.is_dir():
+    if prefix_dir.is_dir() and not prefix_dir.name.startswith("."):
         prefix = prefix_dir.name
 
         for brick_dir in prefix_dir.iterdir():
-            if brick_dir.is_dir():
+            if brick_dir.is_dir() and not brick_dir.name.startswith("."):
                 brick_name = brick_dir.name
+                missing_bands = [
+                    b for b in ["g", "r", "i", "z"]
+                    if not (brick_dir / f"legacysurvey-{brick_name}-image-{b}.fits.fz").exists()
+                ]
+                if missing_bands:
+                    print(f"Aviso: bandas {missing_bands} ausentes em {brick_name}. Pulando...\n")
+                    continue
+
                 print("Gerando recortes para o campo: " + str(brick_name))
 
                 # 1. Carrega a imagem multispectral completa (3600x3600x4)
@@ -819,7 +830,7 @@ for prefix_dir in base_path.iterdir():
                 balanced_cat = None
 
                 for file in brick_dir.glob("*"):
-                    if "tractor" in file.name:
+                    if file.is_file() and "tractor" in file.name and file.name.endswith(".fits"):
                         # 2. Guarda o catálogo COMPLETO original
                         full_cat = Table.read(
                             f"./data/raw/images/dr10/south/{prefix}/{brick_name}/{file.name}"
