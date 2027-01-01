@@ -21,6 +21,7 @@ IC_YOLO/
 ├── environment.yml          # Especificação completa do ambiente Conda (yolo_novo) para reprodutibilidade
 ├── .gitignore               # Regras de exclusão de dados pesados (data/, runs/), pesos (*.pt), segredos (.env) e checkpoints
 ├── LICENSE                  # Licença GNU General Public License v3.0 (GPL-3.0)
+├── relatorio_cientifico.pdf # Relatório Científico Final do projeto de Iniciação Científica
 ├── data/                    # (Ignorado no Git) Dados astronômicos brutos e recortes processados (criado ao rodar o pipeline)
 │   ├── raw/images/dr10/south/<prefixo>/<brickname>/
 │   │   ├── legacysurvey-<brick>-image-{g,r,i,z}.fits.fz   # Imagens coadicionadas por banda
